@@ -110,6 +110,9 @@ func (f *frame) mask(p V, q Q) {
 		}
 	}
 	g.part("bridge", "white", O, I, u(1))
+	g.line("gold", v(0, .452, .249), crest, .038)
+	g.pearl("gold", crest, .13)
+	g.part("bill", "gold", v(0, .708, .24), I, v(.097, .268, .082))
 	g.part("bill", "scarlet", v(0, .375, .354), I, v(.159, .264, .068))
 	g.pearl("gold", v(0, .379, .427), .047)
 	g.line("gold", v(0, .096, .424), v(0, -.44, .837), .022)
@@ -187,135 +190,152 @@ func (f *frame) actor(head V, orient Q, blink float64) {
 	}
 }
 
-// Articulated palms and jointed fingers; e is the direction across the knuckles.
-func (f *frame) hand(wrist, tip, e V, side, curl, spread float64, mat string) {
-	d := tip.Sub(wrist).Unit()
-	e = e.Sub(d.Mul(d.Dot(e))).Unit()
-	if length(e) < .7 {
-		e = d.Cross(Z).Unit()
-	}
-	n := e.Cross(d).Mul(side).Unit()
-	end := wrist.Add(d.Mul(.673))
-	f.bar("palm", mat, wrist, end, .384, .31)
-	for i := range 4 {
-		l := []float64{.58, .677, .614, .487}[i]
-		h := float64(i) - 1.5
-		b := end.Add(e.Mul(h * .158)).Sub(d.Mul(.091 + .038*abs(h)))
-		k := b.Add(d.Mul(.55 * l)).Add(e.Mul(h * .12 * spread)).Add(n.Mul(curl * .07))
-		p := k.Add(d.Mul(.46 * l * cos(curl*1.29))).Add(n.Mul(.46 * l * sin(curl*1.29))).Add(e.Mul(h * .08 * spread))
-		if f.lod == 2 {
-			f.bar("digit", mat, b, p, .104, .104)
-			continue
-		}
-		f.bar("digit", mat, b.Lerp(k, -.11), k, .087, .092)
-		f.bar("digit", mat, k.Lerp(b, .104), p, .082, .082)
-	}
-	b := wrist.Add(d.Mul(.21)).Sub(e.Mul(.18))
-	k := b.Add(d.Mul(.18)).Sub(e.Mul(.234)).Add(n.Mul(.115))
-	p := k.Add(d.Mul(.305)).Add(n.Mul(.126)).Sub(e.Mul(.056))
-	f.bar("digit", mat, b, k, .132, .142)
-	f.bar("digit", mat, k, p, .111, .115)
+// Lift the prop and both contact frames as a single assembly.
+type carrier struct {
+	p V
+	q Q
 }
-func (f *frame) arm(side float64, w V) {
+
+func (c carrier) grip(s float64, actor, back bool) grasp {
+	if back {
+		return rim(s, false, true).world(c.p, c.q.Mul(ry(-180)))
+	}
+	return rim(s, actor, false).world(c.p, c.q)
+}
+func (c carrier) knob() V { return c.p.Add(tr(c.q, crest)) }
+func (f *frame) arm(side float64, shoulder V, h grasp, arc float64) {
 	f.section = "Sleeves"
-	shoulder := v(1.69*side, 2.392, -4.088)
-	elbow := shoulder.Lerp(w, .494).Add(v(1.18*side, -1.41, -.171))
-	elbow.Y = max(.33, elbow.Y)
-	f.put("round", "cloth", shoulder, I, v(.611, .613, .618))
-	f.bar("sleeve", "cloth", shoulder, elbow, .628, .62)
-	f.put("round", "cloth", elbow, I, u(.431))
-	f.bar("sleeve", "cloth", elbow, elbow.Lerp(w, .81), .497, .506)
-	f.bar("sleeve", "rouge", elbow.Lerp(w, .726), elbow.Lerp(w, 1.04), .394, .391)
-	f.bar("reed", "gold", elbow.Lerp(w, .856), elbow.Lerp(w, .917), .407, .407)
+	delta := h.w.Sub(shoulder)
+	// Swing the elbow along the outside of the chest, leaving room for the table.
+	pole := v(side*(.85+.26*arc), -1.49, -.69)
+	out := pole.Sub(delta.Unit().Mul(pole.Dot(delta.Unit()))).Unit()
+	elbow := shoulder.Lerp(h.w, .514).Add(out.Mul(1.29 + .36*arc))
+	elbow.Y = .47 + .5*(elbow.Y-.47+length(v(elbow.Y-.47, .12, 0)))
+	f.put("round", "cloth", shoulder, I, v(.61, .594, .61))
+	f.bar("sleeve", "cloth", shoulder, elbow, .575, .572)
+	f.put("round", "cloth", elbow, I, u(.401))
+	f.bar("sleeve", "cloth", elbow, elbow.Lerp(h.w, .823), .459, .476)
+	f.bar("sleeve", "rouge", elbow.Lerp(h.w, .751), elbow.Lerp(h.w, 1.015), .336, .34)
+	f.bar("reed", "gold", elbow.Lerp(h.w, .869), elbow.Lerp(h.w, .907), .353, .353)
+	f.put("bead", "scarlet", h.w, I, v(.244, .226, .241))
+	f.wearGlove(h, side, true)
 }
-func (f *frame) glove(side float64, w, tip, e V, curl, spread float64) {
+func (f *frame) forearm(s float64, h grasp, reach float64) {
 	f.section = "POV"
-	a := w.Add(v(side*.791, -1.49, 2.4))
-	a = w.Add(v(side*.847, .18, 2.63)).Lerp(a, ease(w.Y, .42, 2.23))
-	f.bar("sleeve", "night", w.Lerp(a, .17), a, .448, .458)
-	f.bar("reed", "white", w.Lerp(a, -.043), w.Lerp(a, .218), .318, .318)
-	f.bar("reed", "gold", w.Lerp(a, .084), w.Lerp(a, .128), .333, .333)
-	f.hand(w, tip, e, -side, curl, spread, "white")
+	w := h.w
+	a := w.Add(v(s*(.439+.825*reach), .073-1.91*ease(w.Y, .37, 3.34), 2.843))
+	f.bar("sleeve", "night", w.Lerp(a, .14), a, .405, .406)
+	f.bar("sleeve", "white", w.Lerp(a, -.029), w.Lerp(a, .222), .27, .273)
+	f.bar("reed", "gold", w.Lerp(a, .105), w.Lerp(a, .131), .283, .283)
+	f.put("bead", "white", w, I, v(.225, .202, .225))
+	f.wearGlove(h, s, false)
+}
+func rest(side float64, actor bool) grasp {
+	if actor {
+		return grasp{v(2.458*side, .355, -2.612), ry(69 * side).Mul(rx(-87)), relaxed(true, .238, .41)}
+	}
+	return grasp{v(3.021*side, .302, 2.246), ry(-66 * side).Mul(rx(-89)), relaxed(false, .181, .37)}
 }
 func (f *frame) play(t float64) {
 	f.room()
-	// The performer locks mid-gesture. The lens is fixed once the mask closes.
-	lift := ease(t, 1.392, 2.958)
-	set := ease(t, 2.4, 3.14)
-	grab := ease(t, .39, 1.32)
-	free := ease(t, 3.105, 3.894)
-	bow := key(t, 0, -1, .89, 14, 1.46, 20, 2.637, -3, 3.112, 0)
-	head := v(-.043*sin(lift*pi), 5.07-.289*sin(pi*grab)-.093*sin(pi*lift), -4.023+.206*grab*(1-lift))
-	f.actor(head, rx(bow), key(t, 0, 0, .389, 0, .474, 1, .581, 0, 1.98, 0, 2.047, 1, 2.158, 0))
-	gap := ease(t, 5.76, 6.497)
-	flip := ease(t, 6.44, 7.53)
-	wear := ease(t, 7.42, 8.236)
-	reach := ease(t, 4.42, 5.705)
-	lensZ := 6.97 - .927*lift - 2.713*reach + 2.577*ease(t, 5.802, 7.407)
-	cam := v(-.19*(1-lift)+.108*sin(reach*pi), 4.94-.41*grab+.265*lift-.29*reach+.25*flip, lensZ)
-	tilt := key(t, 0, 8.5, .98, 32.4, 1.48, 31, 2.685, 8.46, 4.236, 5.97, 5.67, 1.23, 6.54, 6.56, 7.44, 9.56, 8.14, 10.76)
-	lens := key(t, 0, 39.8, 1.378, 37, 2.55, 43.8, 4.39, 38.1, 5.57, 38.25, 6.915, 43, 7.84, 46.4)
-	if t < 8.26 {
-		f.opts.Exposure *= 1 - .994*ease(t, 7.988, 8.241)
-	}
-	f.camera(cam, rx(-tilt).Mul(rz(-1.89*sin(reach*pi)+1.9*sin(flip*pi))), lens)
-	mask := v(0, .426, -.576).Lerp(v(0, 5.07, -1.894), lift).Sub(Z.Mul(1.127 * set))
-	mask.Z += .544 * sin(lift*pi)
-	angle := -90 * (1 - ease(t, 1.54, 2.685))
-	pitch := rx(angle)
-	for _, s := range signs {
-		base := v(2.421*s, .355, -2.429)
-		w := base.Lerp(mask.Add(v(1.785*s, .077, -.636)), grab)
-		w.Y = max(.39, w.Y)
-		d := v(-.28*s, -.027, 1).Lerp(v(-.656*s, .042, .765), grab)
-		e := v(s, 0, 0).Lerp(v(0, -1, 0), ease(t, 1.347, 2.453))
-		if s < 0 {
-			w = w.Lerp(v(-2.392, 3.272, -2.45), free)
-			w.X -= .516 * sin(free*pi)
-			d = d.Lerp(v(.207, 1, .307), free)
-			e = e.Lerp(v(-1, .321, 0), free)
-		} else {
-			w = w.Lerp(v(2.345, .411, -2.107), free)
-			w.X += .627 * sin(free*pi)
-			d = d.Lerp(v(-.376, -.031, 1), free)
-			e = e.Lerp(v(1, 0, 0), free)
+	// Carriage, head and gesture share one clock. Stop it in the upswing.
+	const stop = 4.805
+	a := min(stop, t)
+	bend := ease(a, .489, 1.966) - ease(a, 2.203, 3.891)
+	breath := .041 * sin(3.62*a)
+	tilt := key(a, 0, -1, .477, -3.1, 1.799, 12, 2.292, 12.5, 3.272, -3.2, 3.855, 0, 4.331, -1.87, 5.125, 2.78)
+	base := v(0, 0, -4.13)
+	lean := rx(7.52*bend + .51*sin(3.64*a)).Mul(rz(-1.46*sin(3.11*a) + .43))
+	shift := v(.063*sin(2.341*a), breath-.154*bend, 0)
+	body := func(q V) V { return base.Add(shift).Add(tr(lean, q.Sub(base))) }
+	head := body(v(.027*sin(a*3.716), 5.073-.106*bend, -4.023))
+	nod := lean.Mul(rx(tilt)).Mul(ry(3.5 * cos(a*2.824))).Mul(rz(2.14 * sin(a*2.21)))
+	start := len(f.scene.Nodes)
+	f.actor(head, nod, key(a, 0, 0, .515, 0, .599, 1, .723, 0, 2.091, 0, 2.174, 1, 2.283, 0))
+	for j := start; j < len(f.scene.Nodes); j++ {
+		n := &f.scene.Nodes[j]
+		if n.Name[:8] == "Portrait" {
+			break
 		}
-		f.arm(s, w)
-		f.hand(w, w.Add(d), e, s, .41+.39*grab-.609*free, .15+.76*free, "scarlet")
+		n.Local.Translation = body(n.Local.Translation)
+		n.Local.Rotation = lean.Mul(n.Local.Rotation)
 	}
-	if t > 8.26 {
+	lift := ease(a, 2.089, 3.918)
+	spin := ease(a, 2.274, 3.516)
+	seat := head.Add(tr(nod, v(0, .009, 1.017)))
+	prop := carrier{v(0, .422, -.58).Lerp(seat, lift), rx(-90*(1-spin)).Mul(rz(-6*sin(spin*pi))).Slerp(nod, ease(a, 3.341, 3.91))}
+	prop.p = prop.p.Add(v(-.159*sin(2*pi*lift), .211*sin(lift*pi), 1.478*sin(lift*pi)))
+	for _, s := range signs {
+		lag := .06 * (s + 1)
+		take := ease(a, .784+lag, 1.878+lag)
+		recoil := ease(a, .484, .84+lag) - ease(a, .86+lag, 1.19+lag)
+		initial := rest(s, true).move(v(.068*s, .075, -.113).Mul(recoil))
+		hand := initial.mix(prop.grip(s, true, false), take)
+		hand = hand.move(v(.147*s, .423, .104).Mul(sin(pi * take)))
+		release := ease(a, 4.001+lag, 5.002+lag)
+		if s < 0 {
+			dest := grasp{v(-2.497, 3.437, -2.501), ry(193).Mul(rz(78)), tableau()}
+			hand = hand.mix(dest, release).move(v(-.35, .032, .493).Mul(sin(release * pi)))
+		} else {
+			down := ease(a, 4.033, 5.022)
+			hand = hand.mix(rest(s, true).move(v(.13, .09, .5)), down).move(v(.561, .14, .614).Mul(sin(pi * down)))
+		}
+		shoulder := body(v(1.665*s, 2.411, -4.09)).Add(v(.051*s, .152, .289).Mul(take * (1 - release)))
+		f.arm(s, shoulder, hand, sin(pi*lift)+.341*sin(take*pi))
+	}
+	reach := ease(t, 5.626, 7.157)
+	pull := ease(t, 7.361, 8.342)
+	turn := ease(t, 8.366, 9.507)
+	wear := ease(t, 9.669, 10.774)
+	// Keep the lens continuous. Only the final contact with the mask blacks it out.
+	cam := v(-.158+.154*ease(t, .34, 3.288)+.092*sin(reach*pi), 4.871-.391*bend-.225*reach+.221*pull,
+		6.919-.842*lift-2.169*reach+2.205*ease(t, 7.353, 9.589))
+	pitch := key(t, 0, 8.09, .351, 7.882, 1.642, 32.5, 2.239, 32.3, 3.591, 8.386, 4.988, 6.421, 5.54, 6.448, 7.191, 2.374, 8.534, 7.714, 9.417, 8.961, 10.754, 10.73)
+	lens := key(t, 0, 39.86, 1.747, 38.212, 3.338, 43.91, 5.32, 38.983, 7.4, 38.665, 9.63, 46.39)
+	if t < 10.8 {
+		f.opts.Exposure *= 1 - .999*ease(t, 10.464, 10.767)
+	}
+	f.camera(cam, rx(-pitch).Mul(rz(-.644*sin(reach*pi)+.934*sin(turn*pi))), lens)
+	if t >= 10.8 {
 		return
 	}
-	mask = mask.Lerp(v(-.128, 3.576, .13), gap).Lerp(v(-.082, 4.088, 2.726), flip)
-	mask = mask.Lerp(cam.Add(v(0, 0, -.021)), wear)
-	pitch = ry(180 * flip).Mul(rx(angle + 9*sin(gap*pi) + 10.93*flip)).Mul(rz(-7 * sin(flip*pi)))
-	f.mask(mask, pitch)
+	// Clear the nose before lowering. Pinch the ornament, turn about it, and
+	// let go only when the left hand has caught the reverse-side rim.
+	prop.p = prop.p.Add(v(-.186*pull, -1.078*ease(t, 7.599, 8.342), 3.076*pull))
+	prop.q = prop.q.Slerp(rz(-4.8), pull)
+	pivot := prop.knob()
+	if t >= 8.366 {
+		pivot = pivot.Add(v(.217*turn+.131*sin(pi*turn), .163*turn+.241*sin(pi*turn), 2.224*turn))
+		prop.q = rz(-4.8 + 4.8*turn - 6.1*sin(turn*pi)).Mul(ry(180 * turn)).Mul(rx(9.97 * turn))
+		prop.p = pivot.Sub(tr(prop.q, crest))
+	}
+	prop.p = prop.p.Lerp(cam.Add(v(0, .012, -.075)), wear).Add(v(-.107, .093, 0).Mul(sin(pi * wear)))
+	f.mask(prop.p, prop.q)
 	for _, s := range signs {
-		side := reach
-		if s < 0 {
-			side = ease(t, 4.729, 5.757)
+		h := rest(s, false)
+		anticipation := ease(t, 5.446, 5.926) - ease(t, 5.927, 6.266)
+		h = h.move(v(.036*s, .039, -.151).Mul(anticipation))
+		progress := ease(t, 5.753+.092*(1-s), 6.987+.121*(1-s))
+		// Hold the near edge until the crest is secure. The old contact is
+		// expressed in world space during the release, never on the far side.
+		front := prop
+		if t > 8.366 {
+			front = carrier{seat.Add(v(-.186, -1.078, 3.076)), rz(-4.8)}
 		}
-		resting := v(3.299*s, .373, 2.09)
-		waiting := v(3.8*s, .354, 3.77)
-		w := resting.Lerp(waiting, ease(t, 1, 2.62))
-		z := v(-s*.266, -.041, -1)
-		target := mask.Add(v(s*1.777, -.152, .663+.255*ease(flip, .22, .85)))
+		h = h.mix(front.grip(s, false, false), progress).move(v(.259*s, .378, .218).Mul(sin(progress * pi)))
+		back := prop.grip(s, false, true)
 		if s > 0 {
-			target = target.Lerp(mask.Add(v(.65, 1.256, .617)), ease(t, 6.05, 6.47)*(1-ease(t, 7.34, 7.746)))
+			up := ease(t, 7.662, 8.274)
+			h = h.mix(swivel(prop.knob()), up).move(v(.215, .376, .42).Mul(sin(up * pi)))
+			down := ease(t, 9.58, 10.078)
+			h = h.mix(back, down).move(v(.24, .153, .425).Mul(sin(pi * down)))
 		} else {
-			target = target.Add(v(-.532, -.863, 0).Mul(sin(pi * flip)))
+			open := ease(t, 8.266, 8.865)
+			free := grasp{v(-2.273, 3.134, 1.958), ry(26).Mul(rz(28)), relaxed(false, .474, .574)}
+			h = h.mix(free, open).move(v(-.218, -.044, .244).Mul(sin(pi * open)))
+			catch := ease(t, 8.988, 9.558)
+			h = h.mix(back, catch).move(v(-.266, .12, .277).Mul(sin(pi * catch)))
 		}
-		w = w.Lerp(target, side)
-		w.Y += .27 * sin(side*pi)
-		d := z.Lerp(mask.Add(v(1.003*s, -.025, -.154+.482*ease(flip, .22, .85))).Sub(target).Unit(), side)
-		top := ease(t, 6.05, 6.47) * (1 - ease(t, 7.34, 7.746))
-		if s > 0 {
-			d = d.Lerp(v(-.853, -.579, -.61), top)
-		}
-		across := v(s, 0, 0).Lerp(v(0, -1, 0), side)
-		if s > 0 {
-			across = across.Lerp(v(.46, -.837, 0), top)
-		}
-		f.glove(s, w, w.Add(d), across, .166+.49*side, .238+.453*sin(pi*side))
+		f.forearm(s, h, progress)
 	}
 }

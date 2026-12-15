@@ -13,8 +13,8 @@ import (
 	r "github.com/Ceinl/elation/assets/animation/render"
 )
 
-// Intermezzo. Compile the kit, reload native GLBs and sample at 24 fps.
-const duration = 576
+// Intermezzo. Build the Blueprint kits and sample native scenes at 30 fps.
+const duration = 1080
 
 func main() {
 	if len(os.Args) < 4 {
@@ -55,6 +55,9 @@ func main() {
 		if n < 0 || n >= duration {
 			panic("frame out of range")
 		}
+		if os.Getenv("GRIP_REVIEW") == "1" && n > 3 {
+			panic("grip review supports frames 0 to 3")
+		}
 		k := exposure(n)
 		if _, found := holds[k]; !found {
 			order = append(order, k)
@@ -70,8 +73,10 @@ func main() {
 			for n := range queue {
 				lod := detailAt(n)
 				f := stage(detail[lod], lod)
-				if n < 211 {
-					f.play(max(0., float64(n-12)/24))
+				if os.Getenv("GRIP_REVIEW") == "1" {
+					f.fit(n)
+				} else if n < 324 {
+					f.play(float64(n) / 30)
 				} else {
 					f.after(n)
 				}

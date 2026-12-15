@@ -7,7 +7,7 @@ import (
 	r "github.com/Ceinl/elation/assets/animation/render"
 )
 
-// Voxelize the performer apart from the table and distant walls. Otherwise the
+// Use separate voxel grids for the figure and the table. Otherwise the
 // sampling volume would spend most of its cells on empty air above the stage.
 func (f *frame) blocks() {
 	original := f.scene
@@ -15,18 +15,22 @@ func (f *frame) blocks() {
 	left.Nodes = nil
 	actor := original
 	actor.Nodes = nil
+	table := original
+	table.Nodes = nil
 	// Leave a small margin at white for voxel atlas interpolation.
 	for i := range actor.Materials {
 		actor.Materials[i].BaseColor = actor.Materials[i].BaseColor.Mul(.9999)
 	}
 	for _, n := range original.Nodes {
-		if n.Mesh >= 0 && n.Name[:5] != "Table" && n.Name[:7] != "Chamber" {
+		if n.Mesh >= 0 && n.Name[:5] == "Table" {
+			table.Nodes = append(table.Nodes, n)
+		} else if n.Mesh >= 0 && n.Name[:7] != "Chamber" {
 			actor.Nodes = append(actor.Nodes, n)
 		} else {
 			left.Nodes = append(left.Nodes, n)
 		}
 	}
-	for _, s := range []*a.Scene{&actor} {
+	for _, s := range []*a.Scene{&actor, &table} {
 		model, err := r.StyledModel(s, r.Options{Style: r.StyleVoxel, VoxelResolution: 41})
 		ok(err)
 		for _, n := range model.Nodes {
@@ -106,12 +110,12 @@ func (f *frame) scatter(elapsed float64) {
 }
 func detailAt(n int) int {
 	switch n {
-	case 221, 263:
+	case 336, 388:
 		return 2
-	case 255, 271, 309:
+	case 378, 398, 446:
 		return 1
 	}
-	if n >= 325 && n < 358 {
+	if n >= 466 && n < 507 {
 		return 1
 	}
 	return 0
@@ -119,47 +123,45 @@ func detailAt(n int) int {
 
 // Holds are sampled once. No screen-space or interpolation effects are used.
 func exposure(n int) int {
-	if n < 12 {
-		return 0
-	}
-	if n >= 211 && n < 358 {
-		for _, k := range []int{325, 309, 298, 288, 279, 271, 263, 255, 247, 234, 221, 211} {
+
+	if n >= 324 && n < 507 {
+		for _, k := range []int{466, 446, 432, 420, 408, 398, 388, 378, 368, 352, 336, 324} {
 			if n >= k {
-				if k == 325 {
+				if k == 466 {
 					return n
 				}
 				return k
 			}
 		}
 	}
-	if n >= 358 && n < 367 {
-		return 358
+	if n >= 507 && n < 518 {
+		return 507
 	}
 	return n
 }
 func (f *frame) after(n int) {
-	if n >= 358 {
-		f.finale(float64(n-367) / 24)
+	if n >= 507 {
+		f.finale(float64(n-518) / 30)
 		return
 	}
-	f.play(8.5)
+	f.play(11)
 	switch n {
-	case 221:
+	case 336:
 		f.blocks()
-	case 234:
+	case 352:
 		f.opts.Style = r.StyleLowPoly
-	case 279:
+	case 408:
 		f.opts.Style = r.StyleInk
-	case 288:
+	case 420:
 		f.opts.Style = r.StylePixelArt
-	case 298:
+	case 432:
 		f.opts.Style = r.StylePapercraft
-	case 309:
+	case 446:
 		f.opts.Style = r.StyleWireframe
 	default:
-		if n >= 325 {
+		if n >= 466 {
 			f.opts.Style = r.StyleWireframe
-			f.scatter(float64(n-324) / 24)
+			f.scatter(float64(n-465) / 30)
 		}
 	}
 }

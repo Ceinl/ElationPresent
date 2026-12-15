@@ -1,6 +1,7 @@
 package main
 
 import (
+	bp "github.com/Ceinl/elation/assetblueprint"
 	"math"
 )
 
@@ -62,155 +63,219 @@ func (g group) crown(p V, size, turn float64) {
 	}
 	h.pearl("blue", v(0, .07, .24).Mul(size), .113*size)
 }
-func (f *frame) fish(t float64) {
-	if t < .55 || t > 4.682 {
+
+// Every colored panel is made from two opposed triangular prisms. The same
+// solids that form the sides of the closed toy fly off when the key unwinds.
+func (f *frame) paperKit() {
+	panel := G{Vertices: []V{v(-.5, -.5, -.5), v(.5, -.5, -.5), v(-.5, .5, -.5), v(-.5, -.5, .5), v(.5, -.5, .5), v(-.5, .5, .5)}, Faces: []F{{0, 2, 1}, {3, 4, 5}}}
+	for j := range 3 {
+		k := (j + 1) % 3
+		quad(&panel, j, k, k+3, j+3)
+	}
+	src := bp.New("Carnival paper", 16, bp.Material{Name: "Paper", Color: "#ffffff"})
+	src.Add("fold", shape(panel, 18), "Paper", O)
+	build, e := src.Build(bp.Options{})
+	ok(e)
+	local := *f.library
+	local.Meshes = append(local.Meshes[:len(local.Meshes):len(local.Meshes)], build.Scene.Meshes[0])
+	f.library = &local
+	f.catalog["fold"] = len(local.Meshes) - 1
+}
+func (g group) sub(p V, q Q) group { return group{g.frame, g.at(p), g.q.Mul(q)} }
+func (g group) ball(m string, p V, x, y float64, angle float64) {
+	g.part("round", m, p, rz(angle), v(x, y, .158*min(x, y)))
+}
+func (g group) rod(m string, p, q V, r float64) {
+	g.line(m, p, q, r)
+	g.pearl(m, p, r)
+	g.pearl(m, q, r)
+}
+func (g group) arc(m string, p, q, r V, d float64) {
+	a := p
+	for i := 1; i <= 8; i++ {
+		k := float64(i) / 8
+		b := p.Lerp(q, k).Lerp(q.Lerp(r, k), k)
+		g.rod(m, a, b, d)
+		a = b
+	}
+}
+func (g group) ring(m string, p V, r float64) {
+	for j := range 20 {
+		t := float64(j) * pi / 10
+		b := t + pi/10
+		g.rod(m, p.Add(v(r*sin(t), r*cos(t), 0)), p.Add(v(r*sin(b), r*cos(b), 0)), r*.151)
+	}
+}
+func (g group) shatter(index int, t float64) group {
+	if t <= 0 {
+		return g
+	}
+	r := random(index + 237)
+	force := v((random(index+133)-.5)*28, 5+14*r, random(index+45)*9-3)
+	return group{g.frame, g.p.Add(force.Mul(t)).Add(v(0, -16*t*t, 0)), g.q.Mul(rx((r - .51) * 931 * t)).Mul(rz((random(index+9) - .5) * 750 * t))}
+}
+func (f *frame) jack(t float64) {
+	if t > 6.38 {
 		return
 	}
-	f.section = "Sovereign"
-	x := key(t, .55, -12.3, 2.072, -2.962, 2.55, -3.125, 3.44, -2.756, 4.682, 13.5)
-	q := rz(6*sin(5*t) + 23*sin(pi*ease(t, 3.61, 4.411))).Mul(ry(-13 + 8*cos(7*t)))
-	g := group{f, v(x, .393*sin(5*t)-.338, 1.547), q}
-	tail := v(-1.548, 0, .297*sin(8*t))
-	for _, s := range signs {
-		g.part("round", "flame", tail.Add(v(-.375, s*.454, 0)), rz(s*32+9*sin(8*t)), v(.337, .957, .185))
-		g.part("round", "gold", v(-.55, .143*s, -.29), rz(s*29), v(.66, 1.282, .16))
+	f.section = "Winding"
+	fall := key(t, 0, 9.7, .65, -1.632, .896, -.973, 1.169, -1.632, 1.33, -1.496, 1.52, -1.632)
+	wind := ease(t, 1.266, 2.778)
+	jump := key(t, 2.736, 0, 3.212, 1.004, 3.57, .86, 3.841, .95, 4.107, .85, 4.582, 0)
+	hit := t - 4.69
+	turn := 9*(1-ease(t, .45, 1.4)) + 3*sin(17*t)*sin(wind*pi) + 1.92*sin(t*41)*ease(t, 4.339, 4.703)
+	g := group{f, v(-.465+.465*ease(t, 4.33, 4.68), fall+.065*abs(turn)/3, -.77), rz(turn).Mul(rx(10)).Mul(ry(-17))}
+	s := 1 - ease(hit, .355, .935)
+	if s > .002 {
+		f.put("round", "slate", v(-.406, -3.42, -.752), I, v(2.916, .216, .17).Mul(s))
 	}
-	g.part("round", "flame", O, I, v(1.789, 1.189, .899))
-	g.part("round", "gold", v(.146, -.278, .039), I, v(1.568, .924, .924))
-	g.part("round", "flame", v(-.239, .156, .12), I, v(1.528, .976, .888))
-	for j := range 3 {
-		g.part("round", "pink", v(-.834+.312*float64(j), .173, .893), rz(16), v(.086, .517, .092))
-	}
-	g.part("round", "blue", v(-.551, -.285, 1.023), rz(-7+29*sin(9*t)), v(.688, .273, .145))
-	g.disc("eye", v(.84, .266, .885), .541, .56)
-	g.disc("deep", v(1.014, .262, .95), .273, .311)
-	g.disc("eye", v(1.049, .354, 1.021), .081, .081)
-	g.disc("pink", v(.78, -.313, .898), .19, .097)
-	for _, s := range signs {
-		g.part("round", "pink", v(1.685, -.097+s*(.124+.077*sin(12*t)), .094), rz(15*s), v(.266, .134, .184))
-	}
-	g.crown(v(.086, 1.13, 0), 1.025, 9*sin(7*t))
-}
-func (f *frame) bubbles(t float64) {
-	f.section = "Bubbles"
 	for j := range 4 {
-		dt := t - (1.941 + .263*float64(j))
-		if dt <= 0 || dt > 2.23 {
-			continue
+		p := g.sub(O, ry(float64(j)*90)).sub(Z.Mul(1.544), I)
+		for col := range 4 {
+			for row := range 4 {
+				center := v((float64(col)-1.5)*.77, (float64(row)-1.5)*.77, 0)
+				for b := range 2 {
+					index := j*32 + col*8 + row*2 + b
+					color := []string{"blue", "deep", "blue", "violet"}[(col+row+b)%4]
+					if row == 0 || row == 3 {
+						color = []string{"pink", "flame", "gold", "eye"}[(b+col+row)%4]
+					}
+					a := p.sub(center, rz(float64(b)*180)).shatter(index, hit)
+					a.part("fold", color, O, I, v(.772, .772, .067))
+				}
+			}
 		}
-		c := v(-1.294+dt*(1.377+.533*float64(j)), .121+dt*dt*2.31, .66)
-		radius := .064 + .21*math.Sqrt(dt) + .064*float64(j)
-		if j == 3 {
-			c = v(-1.269, .031, .632).Lerp(v(0, 0, 0), ease(dt, 0, 1.048))
-			radius = (.089 + 1.48*ease(dt, 0, 1.051)) * (1 - ease(dt, 1.018, 1.31))
+		edge := p.sub(v(-1.502, 0, .038), I).shatter(155+j, hit)
+		edge.part("cube", "gold", O, I, v(.091, 3.112, .123))
+		for k := range 4 {
+			edge.pearl("deep", v(0, (float64(k)-1.5)*.831, .084), .05)
 		}
-		if radius < .02 {
-			continue
+		for _, y := range signs {
+			p.sub(v(0, y*.831, .059), I).shatter(157+int(y)*2+j, hit).part("cube", "gold", O, I, v(3.052, .093, .081))
 		}
-		g := group{f, c, I}
-		g.part("halo", "blue", O, rx(90), v(radius, 1.5, radius))
-		g.part("halo", "jade", v(.027, .027, .009), rx(90), v(radius, 1, radius))
-		g.star("blue", v(-.608, .702, .088).Mul(radius), 16, .217*radius)
 	}
+	face := g.sub(v(0, 0, 1.647), I).shatter(170, hit)
+	face.part("bill", "gold", O, I, v(.769, .754, .089))
+	face.part("bill", "flame", v(0, 0, .09), I, v(.582, .582, .071))
+	face.star("eye", v(0, 0, .178), 0, .356)
+	for _, a := range signs {
+		g.sub(v(a*1.09, 0, 1.62), I).shatter(181+int(a), hit).star("eye", O, 29, .171)
+	}
+	// The key loops rotate in depth. A brief recoil precedes the lid.
+	keyturn := key(t, 1.185, 0, 1.892, 214, 2.047, 202, 2.68, 534, 2.82, 521, 3.59, -5)
+	h := g.sub(v(1.6, -.139, .522), rx(keyturn)).shatter(169, hit)
+	h.line("gold", O, v(1.554, 0, 0), .121)
+	h.pearl("gold", v(.14, 0, 0), .28)
+	for _, a := range signs {
+		h.ring("gold", v(1.42, a*.421, 0), .454)
+	}
+	lid := g.sub(v(0, 1.576, -1.554), rx(-key(t, 2.69, 0, 3.006, 119, 3.297, 96, 3.616, 106, 4.431, 111))).sub(v(0, 0, 1.551), I).shatter(14, hit)
+	lid.part("cube", "deep", O, I, v(3.286, .249, 3.298))
+	lid.part("cube", "gold", v(0, .086, 0), I, v(3.314, .061, 3.319))
+	lid.part("cube", "flame", v(0, .174, 0), I, v(3.164, .159, 3.158))
+	for _, s := range signs {
+		for j := -2; j <= 2; j++ {
+			lid.pearl("gold", v(s*1.421, -.158, float64(j)*.647), .052)
+		}
+	}
+	if jump < .004 {
+		return
+	}
+	jack := g.sub(v(.13*sin(12*t), .176+jump*4.283, 0), rz(14*sin(t*8)).Mul(ry(13)))
+	for j := range 36 {
+		coil := func(i int) V {
+			k := float64(i) / 36
+			return v(.361*sin(8*pi*k), .315+k*(4.184*jump-.643), .363*cos(8*pi*k))
+		}
+		g.line("gold", coil(j), coil(j+1), .071)
+	}
+	jack.part("round", "white", v(0, -.09, 0), I, v(.89, .942, .729))
+	for j := range 14 {
+		a := float64(j) * pi / 7
+		jack.pearl("eye", v(.792*sin(a), -.99, .576*cos(a)), .243)
+	}
+	for _, a := range signs {
+		jack.part("round", "deep", v(.39*a, 0, .665), I, v(.207, .203, .06))
+		jack.pearl("eye", v(.39*a+.052, .062, .721), .059)
+		jack.arc("flame", v(0, .576, 0), v(.82*a, 1.769, 0), v(1.304*a, .819, 0), .199)
+		jack.pearl("gold", v(1.304*a, .83, .04), .209)
+	}
+	jack.arc("pink", v(-.252, -.55, .597), v(0, -.813, .597), v(.252, -.55, .597), .042)
+	f.light("milk", v(.142, .115, .077))
+	f.mask(jack.at(v(0, 0, .811)), jack.q)
 }
 
-// The iris closes once, then becomes the O in the final word.
-func (f *frame) flower(t float64) {
-	if t < 3.708 {
+// A looping painted comet with a blinking face and the jester's bells.
+func flight(t float64) V {
+	if t < 5.692 {
+		q := clamp((t - 4.56) / 1.132)
+		return v(2.611*q*q, -1.334+4.432*sin(pi*q*.5), .151)
+	}
+	if t < 9.288 {
+		theta := (t-5.692)/3.596*2*pi + .351
+		return v(7.03*sin(theta), 3.295*cos(theta)+.834*math.Pow(math.Min(0, cos(theta)), 2), .151)
+	}
+	q := (t - 9.288)
+	return v(2.418+11.539*q, 3.094-1.885*q+5*q*q, .151)
+}
+func (f *frame) comet(t float64) {
+	if t < 4.615 || t > 10.65 {
 		return
 	}
-	f.section = "Daydream"
-	end := ease(t, 5.5, 6.543)
-	h := group{f, v(0, 0, 0).Lerp(v(3.525, 0, .199), end), I}
-	b := ease(t, 3.708, 4.121)
-	if b <= .004 {
-		return
-	}
-	open := 1 - .96*key(t, 4.262, 0, 4.418, 1, 4.543, 0, 7.391, 0, 7.532, 1, 7.702, 0)
-	bloom := ease(t, 3.851, 4.547)
-	for j := range 18 {
-		phase := float64(j)*20 + 53*t + 123*end
-		radial := tr(rz(phase), Y)
-		size := bloom * (1 - ease(t, 5.358, 6.254))
-		if size < .004 {
+	f.section = "Comet"
+	h := flight(t)
+	d := flight(t + .008).Sub(flight(t - .008))
+	angle := -math.Atan2(d.X, d.Y) * 180 / pi
+	size := key(t, 4.61, .161, 5.097, 1.079, 5.672, .677, 7.677, .613, 9.631, .832)
+	g := group{f, h, rz(angle)}
+	for j := range 24 {
+		s := float64(j)
+		u := t - .0121*s - .012
+		if u <= 4.645 {
 			continue
 		}
-		point := radial.Mul(1.551 + 1.088*bloom + 7.831*end + .164*sin(6*t+float64(j))).Add(v(0, 0, -.494-.114*float64(j%2)))
-		h.part("round", []string{"pink", "flame", "gold"}[j%3], point, rz(phase), v(.547, 1.515, .29).Mul(size))
-		h.star(colors[(j+1)%6], radial.Mul(4.681+end*3.05), phase+15, .242*size)
+		spot := flight(u).Sub(v(0, 0, .312))
+		g.frame.beat(spot, colors[3+j%3], .083*(1-s/24))
+		if j%3 == 0 {
+			g.frame.beat(spot.Add(v(.217*sin(14*u), .213*cos(7*u), 0)), "pink", .062*(1-s/24))
+		}
 	}
-	radius := b * (1.77 - .824*end)
-	h.disc("deep", O, radius, radius)
-	h.disc("eye", v(0, 0, .072), radius*.796, radius*.786*open)
-	delta := v(.33*sin(t*7), .098*cos(t*7), .09).Mul(radius)
-	if open > .065 {
-		h.disc("blue", delta, radius*.493, radius*.52*open)
-		h.disc("deep", delta.Add(v(0, 0, .094)), radius*.272, radius*.296*open)
-		h.disc("eye", delta.Add(v(-.124*radius, .127*radius, .153)), radius*.104, .104*radius*open)
+	for _, s := range signs {
+		g.part("round", "flame", v(s*.37, -.346, 0).Mul(size), rz(s*24), v(.192, .548, .16).Mul(size))
+		g.pearl("gold", v(s*.613, -.833, 0).Mul(size), size*.104)
 	}
-	for j := -2; j <= 2; j++ {
-		a := float64(j) * 24
-		d := tr(rz(a), Y)
-		h.line("deep", d.Mul(radius*.93), d.Mul(radius*(1.252+.074*cos(t*8))), .046*radius)
-	}
+	g.part("round", "jade", O, I, v(.424, .844, .327).Mul(size))
+	g.part("bill", "flame", v(0, .577, 0).Mul(size), I, v(.439, .668, .378).Mul(size))
+	g.part("disc", "gold", v(0, .42, 0).Mul(size), I, v(.436, .085, .395).Mul(size))
+	g.part("round", "deep", v(0, 0, .339).Mul(size), I, v(.304, .325, .084).Mul(size))
+	g.disc("eye", v(0, .003, .461).Mul(size), .234*size, .239*size)
+	g.disc("deep", v(.042, .056, .526).Mul(size), .123*size, .127*size)
+	g.part("bill", "gold", v(0, -1, 0).Mul(size), I, v(.234, .47+.135*sin(48*t), .19).Mul(size))
+	g.part("bill", "pink", v(0, -.904, .129).Mul(size), I, v(.127, .289, .069).Mul(size))
 }
-func (f *frame) title(t float64) {
-	f.section = "Elation"
-	paths := [][][4]float64{
-		{{-.55, -.815, -.55, .815}, {-.55, .815, .57, .815}, {-.55, 0, .389, 0}, {-.55, -.815, .57, -.815}},
-		{{-.55, -.815, -.55, .815}, {-.55, -.815, .48, -.815}},
-		{{-.68, -.815, 0, .815}, {0, .815, .68, -.815}, {-.442, -.27, .442, -.27}},
-		{{-.655, .815, .655, .815}, {0, .815, 0, -.815}},
-		{{0, -.815, 0, .815}}, nil,
-		{{-.58, -.815, -.58, .815}, {-.58, .815, .58, -.815}, {.58, -.815, .58, .815}}}
-	for i, strokes := range paths {
-		if i == 5 {
-			continue
-		}
-		dt := t - 5.624 - .102*float64(i)
-		if dt <= 0 {
-			continue
-		}
-		k := key(dt, 0, .01, .392, 1.092, .582, 1)
-		h := group{f, v([]float64{-5.393, -3.61, -1.579, .188, 1.718, 3.525, 5.624}[i], (1-ease(dt, 0, .417))*(-5.803)+.097*sin(dt*9)*math.Exp(-dt*1.581), .199), rz(18 * (1 - k))}
-		for _, p := range strokes {
-			a := h.at(v(p[0]*k, p[1]*k, 0))
-			b := h.at(v(p[2]*k, p[3]*k, 0))
-			f.bar("cube", "deep", a, b, .345*k, .318*k)
-			f.put("cube", "deep", a, I, u(.343*k))
-			f.put("cube", "deep", b, I, u(.343*k))
-		}
-	}
-	if t > 6.408 {
-		p := key(t, 6.408, 5.841, 7.03, 1.038, 7.222, 1.311, 7.401, 1.078)
-		h := group{f, v(-1.583, p, .253), I}
-		h.crown(O, 1.068, -12+366*(1-ease(t, 6.408, 7.03)))
-	}
-}
+func (f *frame) beat(p V, m string, size float64) { f.put("bead", m, p, I, u(size)) }
 func (f *frame) finale(t float64) {
 	f.camera(v(0, 0, 12), I, 43)
 	f.opts.Exposure = 6
 	f.opts.Bloom = -1
 	f.opts.DisableShadows = true
-	f.light("milk", u(1))
-	for _, name := range []string{"deep", "gold", "eye", "flame", "pink", "jade", "violet", "blue"} {
+	for _, name := range []string{"deep", "gold", "flame", "pink", "jade", "violet", "blue", "scarlet", "ink", "white", "rouge", "acid"} {
 		c := f.scene.Materials[f.sw[name]].BaseColor
-		f.light(name, c.Mul(.149))
+		f.light(name, c.Mul(.143))
 	}
 	f.light("eye", u(1))
+	f.light("milk", u(.964))
+	f.light("slate", v(.207, .219, .412))
+	f.light("steel", v(.352, .424, .753))
+	f.light("lining", v(.1, .03, .28))
 	f.section = "White"
-	f.put("cube", "milk", v(0, 0, -9), I, v(64, 45, .1))
+	f.put("cube", "eye", v(0, 0, -9), I, v(64, 45, .1))
 	if t < 0 {
 		return
 	}
-	f.burst(v(-2.746, 1.25, 0), t-.357, 3.863, 2, true)
-	f.burst(v(3.443, .739, -.684), t-.597, 4.116, 0, true)
-	f.burst(v(.431, -1.41, -.893), t-.98, 3.015, 3, true)
-	f.burst(v(5.507, 1.785, -1.677), t-2.735, 2.417, 4, true)
-	f.burst(v(-5.334, -1.515, -.867), t-3.619, 2.05, 1, false)
-	f.burst(v(5.267, 2.417, -1.414), t-4.684, 1.934, 3, false)
-	f.fish(t)
-	f.bubbles(t)
-	f.flower(t)
-	f.title(t)
+	f.paperKit()
+	f.jack(t)
+	f.burst(v(.297, .841, -1.128), t-4.771, 4.729, 1, false)
+	f.comet(t)
+	f.theatre(t)
 }

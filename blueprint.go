@@ -246,7 +246,6 @@ func kit() *bp.Source {
 	add("coat", shape(ring(12, row{-2, 1.44, .89, 0, 0}, row{.27, 1.25, .78, 0, 0}, row{1.84, 1.638, 1.036, 0, 0}, row{2.49, 1.865, .931, 0, 0}, row{2.822, 1.64, .792, 0, 0}, row{3.04, .65, .628, 0, 0}), 38), "cloth")
 	add("sleeve", shape(ring(10, row{-.558, .66, .68, 0, 0}, row{-.407, 1, 1, 0, 0}, row{.238, .88, .88, 0, 0}, row{.485, .67, .67, 0, 0}, row{.57, .5, .5, 0, 0}), 44), "cloth")
 	add("digit", shape(ring(8, row{-.565, .55, .55, 0, 0}, row{-.465, 1, 1, 0, 0}, row{.366, .885, .885, 0, 0}, row{.503, .66, .66, 0, 0}, row{.562, .25, .25, 0, 0}), 76), "white")
-	add("palm", shape(ring(10, row{-.53, .62, .773, 0, 0}, row{-.25, .928, .98, 0, 0}, row{.287, 1, 1, 0, 0}, row{.484, .863, .769, 0, 0}), 52), "rouge")
 	add("halo", shape(bp.Lathe([]bp.RadialPoint{{.98, -.01}, {1, -.01}, {1, .01}, {.98, .01}}, 112), 8), "jade")
 	// Keep the material swatches addressable after native export.
 	for i, p := range s.Assembly.Materials {
