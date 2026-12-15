@@ -1,0 +1,7 @@
+/frames/
+/proof/
+*.glb
+*.mp4
+*.png
+*.log
+.DS_Store
