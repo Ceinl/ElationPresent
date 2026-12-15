@@ -7,161 +7,201 @@ import (
 	r "github.com/Ceinl/elation/assets/animation/render"
 )
 
-// Use separate voxel grids for the figure and the table. Otherwise the
-// sampling volume would spend most of its cells on empty air above the stage.
-func (f *frame) blocks() {
-	original := f.scene
-	left := original
-	left.Nodes = nil
-	actor := original
-	actor.Nodes = nil
-	table := original
-	table.Nodes = nil
-	// Leave a small margin at white for voxel atlas interpolation.
-	for i := range actor.Materials {
-		actor.Materials[i].BaseColor = actor.Materials[i].BaseColor.Mul(.9999)
-	}
-	for _, n := range original.Nodes {
-		if n.Mesh >= 0 && n.Name[:5] == "Table" {
-			table.Nodes = append(table.Nodes, n)
-		} else if n.Mesh >= 0 && n.Name[:7] != "Chamber" {
-			actor.Nodes = append(actor.Nodes, n)
-		} else {
-			left.Nodes = append(left.Nodes, n)
-		}
-	}
-	for _, s := range []*a.Scene{&actor, &table} {
-		model, err := r.StyledModel(s, r.Options{Style: r.StyleVoxel, VoxelResolution: 41})
-		ok(err)
-		for _, n := range model.Nodes {
-			m := model.Meshes[n.Mesh]
-			mat := model.Materials[m.Material]
-			m.Material = len(left.Materials)
-			left.Materials = append(left.Materials, mat)
-			n.Mesh = len(left.Meshes)
-			left.Meshes = append(left.Meshes, m)
-			left.Nodes = append(left.Nodes, n)
-		}
-	}
-	for i, n := range left.Nodes {
-		if n.Camera != nil {
-			f.cam = i
-		}
-	}
-	f.scene = left
-}
-func random(index int) float64 {
-	x := math.Sin(float64(index)*832.313+73.1) * 47493.334
-	return x - math.Floor(x)
-}
-
-// Split the *drawn* model into its original triangular panels, transport the
-// corners in world space and let the wireframe renderer find their moving edges.
-func (f *frame) scatter(elapsed float64) {
-	pose, e := f.scene.Sample(-1, 0, false)
-	ok(e)
-	draws, e := f.scene.DeformAll(pose)
-	ok(e)
-	cam := f.scene.Nodes[f.cam]
-	m := a.Mesh{Name: "Unstitched", Material: 0}
-	for _, draw := range draws {
-		node := f.scene.Nodes[draw.Node]
-		mesh := f.scene.Meshes[node.Mesh]
-		for i := 0; i < len(mesh.Indices); i += 3 {
-			id := draw.Node*2089 + i
-			p, q, r := draw.Positions[mesh.Indices[i]], draw.Positions[mesh.Indices[i+1]], draw.Positions[mesh.Indices[i+2]]
-			center := p.Add(q).Add(r).Mul(1. / 3.)
-			drift := center.Sub(v(0, 4.1, -3.7))
-			delay := .22*random(id) + .038*min(4., length(drift))
-			if node.Name[:7] == "Chamber" {
-				delay = 0
-			}
-			t := max(0., elapsed-delay)
-			expand := t * t * (1 + random(id+2)*1.3)
-			bias := v(random(id+3)-.5, random(id+4)-.5, random(id+5)-.68)
-			axis := v(random(id+7)-.5, random(id+8)-.5, random(id+9)-.5).Unit()
-			spin := rot(axis, (random(id+30)-.5)*655*t)
-			velocity := drift.Unit().Add(bias.Mul(1.94)).Add(v(0, .12, 0))
-			next := center.Add(velocity.Mul(8.7 * expand)).Add(v(0, -1.33*t*t, 0))
-			fade := 1 - ease(t, .28, .73+.26*random(id+11))
-			if node.Name[:7] == "Chamber" {
-				fade = 1 - ease(t, 0, .455)
-				next = center.Add(drift.Mul(t * 3))
-				spin = I
-			}
-			if fade < .005 {
-				continue
-			}
-			normal := tr(spin, q.Sub(p).Cross(r.Sub(p)).Unit())
-			for _, pt := range []V{p, q, r} {
-				m.Indices = append(m.Indices, uint32(len(m.Positions)))
-				m.Positions = append(m.Positions, next.Add(tr(spin, pt.Sub(center)).Mul(fade)))
-				m.Normals = append(m.Normals, normal)
-			}
-		}
-	}
-	f.scene.Nodes = []a.Node{cam}
-	f.scene.Meshes = nil
-	f.cam = 0
-	if len(m.Indices) > 0 {
-		f.scene.Meshes = []a.Mesh{m}
-		f.scene.Nodes = append(f.scene.Nodes, a.Node{Name: "Flight", Mesh: 0, Parent: -1, Skin: -1, Local: a.IdentityTransform()})
-	}
-}
 func detailAt(n int) int {
-	switch n {
-	case 336, 388:
-		return 2
-	case 378, 398, 446:
-		return 1
-	}
-	if n >= 466 && n < 507 {
+	if n >= 193 && n < 276 {
 		return 1
 	}
 	return 0
 }
 
-// Holds are sampled once. No screen-space or interpolation effects are used.
 func exposure(n int) int {
-
-	if n >= 324 && n < 507 {
-		for _, k := range []int{466, 446, 432, 420, 408, 398, 388, 378, 368, 352, 336, 324} {
-			if n >= k {
-				if k == 466 {
-					return n
-				}
-				return k
-			}
-		}
-	}
-	if n >= 507 && n < 518 {
-		return 507
+	switch {
+	case n >= 145 && n < 164:
+		return 145
+	case n >= 164 && n < 193:
+		return 164
+	case n >= 193 && n < 224:
+		return 193
+	case n >= 224 && n < 257:
+		return 224
+	case n >= 376:
+		return 376
 	}
 	return n
 }
 func (f *frame) after(n int) {
-	if n >= 507 {
-		f.finale(float64(n-518) / 30)
+	if n >= 257 {
+		f.shadow(float64(n-257) / 30)
 		return
 	}
-	f.play(11)
-	switch n {
-	case 336:
-		f.blocks()
-	case 352:
-		f.opts.Style = r.StyleLowPoly
-	case 408:
-		f.opts.Style = r.StyleInk
-	case 420:
-		f.opts.Style = r.StylePixelArt
-	case 432:
-		f.opts.Style = r.StylePapercraft
-	case 446:
+	f.camera(eye, rx(-24.3), 43)
+	f.opts.Exposure = .000001 + .76*ease(float64(n), 131, 145)
+	if n == 224 {
 		f.opts.Style = r.StyleWireframe
-	default:
-		if n >= 466 {
-			f.opts.Style = r.StyleWireframe
-			f.scatter(float64(n-465) / 30)
+		f.neutral(0)
+	} else {
+		f.room()
+		f.table()
+	}
+	if n == 164 {
+		grid := stage(f.library, f.lod)
+		grid.chair()
+		for _, span := range [][2]int{{0, 2}, {2, 6}} {
+			q := grid.scene
+			q.Nodes = q.Nodes[span[0]:span[1]]
+			f.grid(&q, 28)
+		}
+	} else {
+		f.chair()
+	}
+}
+
+// The wire renderer draws every triangle. Put the distant diagonals outside
+// the lens without changing the three planes that bound this set.
+func (f *frame) neutral(fade float64) {
+	f.section = "Set"
+	f.put("cube", "paper", v(0, 36-4, -11.398), I, v(130, 74, .01))
+	f.put("cube", "paper", v(0, floorY-.006, -32), I, v(180, .01, 106))
+	f.put("cube", "paper", v(0, -.14-6*fade, 11.73), I, v(140, .28, 24))
+}
+
+type stroke struct {
+	a, b  V
+	outer bool
+}
+
+func (f *frame) edges() []stroke {
+	pose, e := f.scene.Sample(-1, 0, false)
+	ok(e)
+	pieces, e := f.scene.DeformAll(pose)
+	ok(e)
+	type edge struct{ p, q V }
+	var out []stroke
+	for _, piece := range pieces {
+		idx := f.scene.Meshes[f.scene.Nodes[piece.Node].Mesh].Indices
+		points := piece.Positions
+		counts := map[edge]int{}
+		normals := map[edge]V{}
+		for i := 0; i < len(idx); i += 3 {
+			p := points[idx[i]]
+			q := points[idx[i+1]]
+			r := points[idx[i+2]]
+			n := q.Sub(p).Cross(r.Sub(p)).Unit()
+			for k := 0; k < 3; k++ {
+				a := points[idx[i+k]]
+				b := points[idx[i+(k+1)%3]]
+				if a.X > b.X || a.X == b.X && (a.Y > b.Y || a.Y == b.Y && a.Z > b.Z) {
+					a, b = b, a
+				}
+				key := edge{a, b}
+				if j, found := counts[key]; found {
+					if normals[key].Dot(n) < .822 {
+						out[j].outer = true
+					}
+					continue
+				}
+				counts[key] = len(out)
+				normals[key] = n
+				out = append(out, stroke{a, b, false})
+			}
 		}
 	}
+	return out
+}
+func planePoint(p V) V {
+	h := max(0., p.Y-floorY)
+	return v(p.X-h*2.102, floorY+.028, p.Z-.061*h+1.698*(p.X-chairOrigin.X)*ease(h, 0, 1.591))
+}
+
+// The ink leaves the surface in waves, then writes one foreshortened
+// anamorphic drawing on the floor. The feet remain registration marks.
+func (f *frame) shadow(t float64) {
+	pan := ease(t, .007, 3.818)
+	bleach := ease(t, 0, 1.262)
+	returnRed := ease(t, .094, 1.305)
+	f.camera(eye.Lerp(v(3.951, 9.791, 7.66), pan), ry(21.12*pan).Mul(rx(-24.3-13.874*pan)), 43-2*pan)
+	f.opts.DisableShadows = t > 1.129
+	f.opts.Exposure = .76 + 1.89*bleach
+	f.neutral(ease(t, 0, 1.526))
+	f.scene.Materials[f.sw["paper"]].BaseColor = v(.52, .50, .48).Lerp(v(.96, .97, .986), bleach)
+	f.light("trace", v(.008, .012, .018))
+	for _, name := range []string{"seat", "scarlet", "carmine"} {
+		m := &f.scene.Materials[f.sw[name]]
+		m.BaseColor = v(.52, .50, .48).Lerp(m.BaseColor.Mul(.315), returnRed)
+	}
+	f.chair()
+	shell := stage(coarse, 1)
+	shell.chair()
+	if t > 2.78 {
+		f.wash(shell, ease(t, 2.78, 3.788))
+	}
+
+	for i, line := range shell.edges() {
+		p, q := line.a, line.b
+		mid := p.Lerp(q, .5)
+		h := (mid.Y - floorY) / 7.42
+		phase := float64(i) * 2.39996
+		delay := .72*(1-h) + .149*sin(phase) + .154
+		lift := ease(t, delay, delay+1.142)
+		land := ease(t, delay+.866, delay+1.795+1.13*h)
+		move := ease(t, delay, delay+1.795+1.13*h)
+		arch := math.Sin(pi * move)
+		target := planePoint(p).Lerp(planePoint(q), .5)
+		position := mid.Lerp(target, move)
+		position = position.Add(v(-1.498*sin(h*pi)+.439*cos(phase), 1.338+.363*cos(phase), .48*sin(phase)).Mul(arch))
+		axis := q.Sub(p).Lerp(planePoint(q).Sub(planePoint(p)), move)
+		axis = tr(rz(arch*(71+42*sin(phase))).Mul(ry(43*arch)), axis)
+		width := .023 + .011*(lift-land)
+		if line.outer {
+			width += .026 * land
+		} else {
+			width *= 1 - ease(t, delay+1.371, delay+2.35)
+		}
+		if width < .002 {
+			continue
+		}
+		d := axis.Mul(.5 * (1 - .712*(lift-land)))
+		f.bar("cube", "trace", position.Sub(d), position.Add(d), width, width)
+	}
+}
+func (f *frame) grid(model *a.Scene, count int) {
+	for i := range model.Materials {
+		model.Materials[i].BaseColor = model.Materials[i].BaseColor.Mul(.999)
+	}
+	mesh, err := r.StyledModel(model, r.Options{Style: r.StyleVoxel, VoxelResolution: count})
+	ok(err)
+	for _, n := range mesh.Nodes {
+		m := mesh.Meshes[n.Mesh]
+		mat := mesh.Materials[m.Material]
+		m.Material = len(f.scene.Materials)
+		f.scene.Materials = append(f.scene.Materials, mat)
+		n.Mesh = len(f.scene.Meshes)
+		f.scene.Meshes = append(f.scene.Meshes, m)
+		f.scene.Nodes = append(f.scene.Nodes, n)
+	}
+}
+
+// A single wash of ink inside the transferred outlines. Project the same
+// panels as the strokes and keep the opening in the back clear.
+func (f *frame) wash(shell *frame, ink float64) {
+	pose, err := shell.scene.Sample(-1, 0, false)
+	ok(err)
+	draws, err := shell.scene.DeformAll(pose)
+	ok(err)
+	mat := a.Material{Name: "Graphite", Unlit: true, DoubleSided: true, BaseColor: v(.959, .974, 1).Lerp(v(.084, .097, .138), ink), Roughness: 1}
+	id := len(f.scene.Materials)
+	f.scene.Materials = append(f.scene.Materials, mat)
+	m := a.Mesh{Name: "Pool", Material: id}
+	for _, piece := range draws {
+		idx := shell.scene.Meshes[shell.scene.Nodes[piece.Node].Mesh].Indices
+		for _, k := range idx {
+			p := planePoint(piece.Positions[k])
+			p.Y = floorY + .003
+			m.Indices = append(m.Indices, uint32(len(m.Positions)))
+			m.Positions = append(m.Positions, p)
+			m.Normals = append(m.Normals, Y)
+		}
+	}
+	f.scene.Nodes = append(f.scene.Nodes, a.Node{Name: "Pool", Parent: -1, Skin: -1, Mesh: len(f.scene.Meshes), Local: a.IdentityTransform()})
+	f.scene.Meshes = append(f.scene.Meshes, m)
 }

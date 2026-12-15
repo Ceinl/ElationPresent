@@ -14,7 +14,9 @@ import (
 )
 
 // Intermezzo. Build the Blueprint kits and sample native scenes at 30 fps.
-const duration = 1080
+const duration = 420
+
+var coarse *a.Scene
 
 func main() {
 	if len(os.Args) < 4 {
@@ -25,7 +27,7 @@ func main() {
 	width, err := strconv.Atoi(os.Args[2])
 	ok(err)
 	var detail []*a.Scene
-	for level = 0; level <= 2; level++ {
+	for level = 0; level <= 1; level++ {
 		source := kit()
 		result, err := source.Build(bp.Options{})
 		ok(err)
@@ -36,6 +38,7 @@ func main() {
 			ok(source.WriteDir(name))
 		}
 	}
+	coarse = detail[1]
 	var work []int
 	if os.Args[3] == "all" {
 		for n := 0; n < duration; n++ {
@@ -75,7 +78,7 @@ func main() {
 				f := stage(detail[lod], lod)
 				if os.Getenv("GRIP_REVIEW") == "1" {
 					f.fit(n)
-				} else if n < 324 {
+				} else if n < 131 {
 					f.play(float64(n) / 30)
 				} else {
 					f.after(n)
