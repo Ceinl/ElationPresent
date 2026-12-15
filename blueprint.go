@@ -10,7 +10,7 @@ import (
 	a "github.com/Ceinl/elation/assets/animation"
 )
 
-// Reusable geometry, the stage lighting pattern and the chair silhouettes.
+// Reusable geometry, the stage lighting pattern and the paper theatre.
 type V = a.Vec3
 type Q = a.Quat
 type G = bp.Geometry
@@ -164,8 +164,8 @@ func wing(sign float64) S {
 	return shape(g, 28)
 }
 func kit() *bp.Source {
-	s := bp.New("Intermezzo", 18000)
-	for _, p := range [][2]string{{"night", "#0a0e15"}, {"ink", "#10121a"}, {"scarlet", "#83140c"}, {"carmine", "#871311"}, {"white", "#615b56"}, {"milk", "#ffe9c7"}, {"wall", "#ffffff"}, {"plaster", "#0a1014"}, {"wood", "#ffffff"}, {"paper", "#ffffff"}, {"trace", "#151722"}, {"seat", "#951e11"}, {"rim", "#f15a39"}} {
+	s := bp.New("Intermezzo", 28000)
+	for _, p := range [][2]string{{"night", "#0a0e15"}, {"ink", "#10121a"}, {"scarlet", "#d81b1e"}, {"carmine", "#871311"}, {"white", "#605150"}, {"milk", "#ffe9c7"}, {"wall", "#ffffff"}, {"plaster", "#0a1014"}, {"wood", "#ffffff"}, {"paper", "#ffffff"}, {"trace", "#151722"}, {"seat", "#951e11"}, {"rim", "#f15a39"}} {
 		m := bp.Material{Name: p[0], Color: p[1]}
 		rough := .95
 		m.Roughness = &rough
@@ -176,12 +176,19 @@ func kit() *bp.Source {
 		}
 		s.Assembly.Materials = append(s.Assembly.Materials, m)
 	}
+	for _, tone := range inks {
+		s.Assembly.Materials = append(s.Assembly.Materials, bp.Material{Name: tone.name, Color: tone.hex, Unlit: true})
+	}
 	add := func(n string, b S, m string) { s.Add(n, b, m, O) }
 	add("tabR", temple(1), "milk")
 	add("tabL", temple(-1), "milk")
-	add("arch", backrest(), "scarlet")
-	add("pad", cushion(), "seat")
-	add("leg", leg(), "carmine")
+	add("spark", rosette(4, .219), "milk")
+	add("spike", rosette(13, .577), "milk")
+	add("iris", rosette(40, .996), "milk")
+	add("kite", rosette(4, .71), "milk")
+	add("bulb", shape(orb(12, 7), 61), "milk")
+	add("leaf", dart(), "milk")
+	addSmile(add)
 	add("curtain", skin(bp.Box(1, 1, .01), 1, 1), "wall")
 	add("top", skin(bp.Box(1, 1, .01), 1, 1), "wood")
 	add("cube", bp.Box(1, 1, 1), "night")

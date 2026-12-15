@@ -100,6 +100,12 @@ func (f *frame) mask(p V, q Q) {
 		for j := 1; j < len(brow); j++ {
 			g.line("ink", mirX(brow[j-1], s), mirX(brow[j], s), .034)
 		}
+		for j, p := range outside {
+			if j < 4 || j > 5 {
+				g.line("amber", mirX(p, s), mirX(outside[(j+1)%len(outside)], s), .018)
+			}
+		}
+		g.part("spark", "amber", v(s*1.379, .37, .093), I, v(.109, .231, .025))
 		g.part("bill", "scarlet", v(s*.57, -.35, .109), ry(12*s), v(.118, .215, .056))
 		name = "tabR"
 		if s < 0 {
@@ -134,21 +140,15 @@ func (f *frame) gloved(s float64, h grasp) {
 	f.wearGlove(h, s)
 }
 
-var eye = v(0, 6.413, 6.96)
-var down = rx(-32.9)
+var eye = v(0, 5.655, 7.711)
+var look = rx(-35.85)
 
-func (f *frame) play(t float64) {
-	gaze := down.Slerp(rx(-46.1), ease(t, .413, 1.992)).Slerp(rx(-24.3), ease(t, 2.235, 4.079))
-	cam := eye.Add(v(-1.16, -2.008, -1.63).Mul(ease(t, .541, 2.177) - ease(t, 2.302, 3.863)))
-	f.camera(cam, gaze, 49-6*ease(t, 2.452, 3.925))
-	f.room()
-	f.table()
-	f.chair()
-	// The temple and cheek bevels form a four-point rest.
-	base := v(-1.297, .33031, .756)
-	lift := ease(t, 2.184, 4.244)
-	p := base.Lerp(cam.Add(tr(gaze, v(0, .02, -.523))), lift).Add(v(-.133, .834, -.103).Mul(sin(lift * pi)))
-	q := ry(31).Mul(rx(81.404)).Slerp(gaze, ease(t, 2.264, 3.934))
+func (f *frame) pickup(n float64, cam V, gaze Q) {
+	t := .716 + n*.104
+	base := v(-.204, .33031, .572)
+	lift := ease(n, 14, 36)
+	p := base.Lerp(cam.Add(tr(gaze, v(-.408, .014, -.161))), lift).Add(v(.099, .176, .224).Mul(sin(lift * pi)))
+	q := ry(21).Mul(rx(81.404)).Slerp(gaze, ease(n, 14.212, 30.727))
 	f.mask(p, q)
 	for _, s := range signs {
 		a := ease(t, .963-.096*s, 2.013-.078*s)
@@ -174,5 +174,8 @@ func (f *frame) play(t float64) {
 		h = h.move(v(s*1.66, .227, 3.934).Mul(1 - a).Add(v(.084*s, .286, .041).Mul(sin(pi * a))))
 		f.gloved(s, h)
 	}
-	f.opts.Exposure = .000001 + .76*(1-ease(t, 3.881, 4.233))
+}
+func (f *frame) addStrip(name string, m a.Mesh) {
+	f.scene.Nodes = append(f.scene.Nodes, a.Node{Name: name, Mesh: len(f.scene.Meshes), Skin: -1, Parent: -1, Local: a.IdentityTransform()})
+	f.scene.Meshes = append(f.scene.Meshes, m)
 }

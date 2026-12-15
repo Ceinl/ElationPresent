@@ -9,14 +9,21 @@ import (
 	"time"
 
 	bp "github.com/Ceinl/elation/assetblueprint"
-	a "github.com/Ceinl/elation/assets/animation"
+
 	r "github.com/Ceinl/elation/assets/animation/render"
 )
 
 // Intermezzo. Build the Blueprint kits and sample native scenes at 30 fps.
-const duration = 420
-
-var coarse *a.Scene
+func count(shot string) int {
+	switch shot {
+	case "dance":
+		return 96
+	case "", "pop":
+		return 120
+	default:
+		panic("SHOT must be pop or dance")
+	}
+}
 
 func main() {
 	if len(os.Args) < 4 {
@@ -26,19 +33,22 @@ func main() {
 	ok(os.MkdirAll(out, 0755))
 	width, err := strconv.Atoi(os.Args[2])
 	ok(err)
-	var detail []*a.Scene
-	for level = 0; level <= 1; level++ {
-		source := kit()
-		result, err := source.Build(bp.Options{})
-		ok(err)
-		detail = append(detail, result.Scene)
-		name := fmt.Sprintf("%s/kit-%d", out, level)
-		if _, err := os.Stat(name + ".glb"); os.IsNotExist(err) {
-			ok(result.WriteGLB(name + ".glb"))
-			ok(source.WriteDir(name))
-		}
+	shot := os.Getenv("SHOT")
+	duration := count(shot)
+
+	source := kit()
+	if shot == "dance" {
+		addCompany(source)
 	}
-	coarse = detail[1]
+	result, err := source.Build(bp.Options{})
+	ok(err)
+
+	name := fmt.Sprintf("%s/kit-%d", out, level)
+	if _, err := os.Stat(name + ".glb"); os.IsNotExist(err) {
+		ok(result.WriteGLB(name + ".glb"))
+		ok(source.WriteDir(name))
+	}
+
 	var work []int
 	if os.Args[3] == "all" {
 		for n := 0; n < duration; n++ {
@@ -52,7 +62,7 @@ func main() {
 		}
 	}
 	start := time.Now()
-	holds := map[int][]int{}
+	seen := map[int]bool{}
 	var order []int
 	for _, n := range work {
 		if n < 0 || n >= duration {
@@ -61,11 +71,10 @@ func main() {
 		if os.Getenv("GRIP_REVIEW") == "1" && n > 3 {
 			panic("grip review supports frames 0 to 3")
 		}
-		k := exposure(n)
-		if _, found := holds[k]; !found {
-			order = append(order, k)
+		if !seen[n] {
+			order = append(order, n)
+			seen[n] = true
 		}
-		holds[k] = append(holds[k], n)
 	}
 	queue := make(chan int)
 	var wg sync.WaitGroup
@@ -74,14 +83,13 @@ func main() {
 		go func() {
 			defer wg.Done()
 			for n := range queue {
-				lod := detailAt(n)
-				f := stage(detail[lod], lod)
+				f := stage(result.Scene, 0)
 				if os.Getenv("GRIP_REVIEW") == "1" {
 					f.fit(n)
-				} else if n < 131 {
-					f.play(float64(n) / 30)
+				} else if shot == "dance" {
+					f.dance(float64(n))
 				} else {
-					f.after(n)
+					f.take(float64(n))
 				}
 				f.opts.Width = width
 				f.opts.Height = width * 9 / 16
@@ -93,18 +101,11 @@ func main() {
 				ok(e)
 				im, e := r.Render(&f.scene, pose, f.cam, f.opts)
 				ok(e)
-				dest, e := os.Create(fmt.Sprintf("%s/%04d.png", out, holds[n][0]))
+				dest, e := os.Create(fmt.Sprintf("%s/%04d.png", out, n))
 				ok(e)
 				enc := png.Encoder{CompressionLevel: png.BestSpeed}
 				ok(enc.Encode(dest, im))
 				ok(dest.Close())
-				if len(holds[n]) > 1 {
-					data, e := os.ReadFile(dest.Name())
-					ok(e)
-					for _, j := range holds[n][1:] {
-						ok(os.WriteFile(fmt.Sprintf("%s/%04d.png", out, j), data, 0644))
-					}
-				}
 				cost := 0
 				for _, nd := range f.scene.Nodes {
 					if nd.Mesh >= 0 {
